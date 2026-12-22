@@ -15,16 +15,23 @@ header{display:flex;align-items:center;gap:calc(var(--u)*10);white-space:nowrap}
 h1{font:600 calc(var(--u)*16)/1 Georgia,serif;color:#e0207c;margin:0 auto 0 0}
 button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*3) calc(var(--u)*7);cursor:pointer}
 button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
-input[type=range]{width:calc(var(--u)*90);accent-color:var(--acc)}
-#grid{flex:1;display:grid;grid-template-columns:calc(var(--u)*26) calc(var(--u)*72) repeat(16,1fr);grid-template-rows:auto repeat(7,1fr);gap:calc(var(--u)*3);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*7);padding:calc(var(--u)*6)}
+#play,#clear{font-size:calc(var(--u)*13);padding:calc(var(--u)*6) calc(var(--u)*18)}
+#play{min-width:calc(var(--u)*84)}
+input[type=range]{width:calc(var(--u)*150);accent-color:var(--acc)}
+#grid{flex:1;display:grid;grid-template-columns:calc(var(--u)*26) calc(var(--u)*72) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr);grid-template-rows:auto repeat(7,1fr);gap:calc(var(--u)*3);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*7);padding:calc(var(--u)*6)}
 #grid button{padding:0;min-width:0;min-height:0}
 .c{background:var(--cell)!important}.c.b{background:var(--beat)!important}
 .c[aria-pressed=true]{background:var(--k)!important;border-color:var(--k)}
 .c.off{opacity:.35}
 .c.now{outline:calc(var(--u)*2) solid var(--ink);outline-offset:calc(var(--u)*-1)}
 .n{border-left:calc(var(--u)*5) solid var(--k)!important}
+.m,.n{touch-action:none;-webkit-touch-callout:none}
 .n.hit{background:var(--k);color:#000}
-.h{text-align:center;color:var(--mute);font-size:calc(var(--u)*8)}
+.h{grid-column:2;align-self:center;text-align:right;color:var(--mute);padding-right:calc(var(--u)*4)}
+header label{display:flex;align-items:center;gap:calc(var(--u)*5)}
+header input{margin:0}
+#grid .lp{text-align:right;padding:calc(var(--u)*2) calc(var(--u)*5);font-weight:600}
+#grid .lp.in{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 </head>
@@ -32,11 +39,10 @@ input[type=range]{width:calc(var(--u)*90);accent-color:var(--acc)}
 <main>
 <header>
 <h1>DRUM_MACHINE</h1>
-<button id="play" aria-pressed="false">Lecture</button>
-<span>Boucle <span id="loops"></span></span>
+<button id="play" aria-pressed="false">Play</button>
 <label>Tempo <input id="tempo" type="range" min="40" max="160" value="120"> <span id="bpm"></span></label>
-<label>Volume <input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label>
-<button id="clear">Effacer</button>
+<label>Vol. <input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label>
+<button id="clear">Clear</button>
 </header>
 <div id="grid"></div>
 </main>
@@ -70,8 +76,8 @@ function instruments(){
   out(){const tri=1-4*Math.abs(so(mtof(st.next()*127))-.5),y=(tri*sa.next()*.637+sf(noise()*sn.next())*.363)*.787;return Math.max(-1,Math.min(1,y))}};
  // un seul générateur pour les deux charlestons : la fermée étouffe l'ouverte
  const hat=()=>hf(noise())*he.next()*.6;
- const ch={nom:'HH fermé',c:'#fcfc00',pan:.4,hit(){he.set([[1,0,0],[0,20,0]])},out:hat};
- const oh={nom:'HH ouvert',c:'#00d404',pan:.4,hit(){he.set([[1,0,0],[.3,70,0],[0,200,70]])},out:null};
+ const ch={nom:'CH',c:'#fcfc00',pan:.4,hit(){he.set([[1,0,0],[0,20,0]])},out:hat};
+ const oh={nom:'OH',c:'#00d404',pan:.4,hit(){he.set([[1,0,0],[.3,70,0],[0,200,70]])},out:null};
  const tom={nom:'Tom',c:'#00d8fc',pan:.25,
   hit(){ta.set([[0,0,0],[1,8.97,0],[.1899,31.39,8.97],[0,192.6,40.36]]);tp.set([[.8481,0,0],[.481,1.68,0],[.4557,25.67,1.68],[.4557,130.7,27.35]])},
   out(){return cos(to(mtof(tp.next()*127)))*ta.next()*.5}};
@@ -82,11 +88,11 @@ function instruments(){
  return [kick,snare,ch,oh,tom,claves,clap]}
 
 const I=instruments(), $=id=>document.getElementById(id);
-const ORDRE=[6,5,4,3,2,1,0], LIVE='azertyu', MUTE='qsdfghj', LONG=[1,2,4,8,12,16];
+const ORDRE=[6,5,4,3,2,1,0], LIVE='qsdfghj', MUTE='azertyu';
 let pat=I.map((_,i)=>Array.from({length:16},(_,s)=>i==0&&s%4==0?1:0)), len=16;
 try{const s=JSON.parse(localStorage.getItem('drum_machine'));if(s&&s.pat.length==7){pat=s.pat;len=s.len;$('tempo').value=s.bpm}}catch(e){}
 const save=()=>{try{localStorage.setItem('drum_machine',JSON.stringify({pat,len,bpm:$('tempo').value}))}catch(e){}};
-const mute=I.map(()=>false), pending=new Set, vus=[];
+const mute=I.map(()=>false), pending=new Set, held=new Map, vus=[];
 let A, node, playing=false, step=0, wait=0;
 
 function audio(){if(A){A.resume();return}
@@ -96,9 +102,14 @@ function audio(){if(A){A.resume();return}
  const hp=[[0,0],[0,0]],k=Math.exp(-2*Math.PI*20/SR);
  node=A.createScriptProcessor(512,0,2);
  node.onaudioprocess=e=>{const out=[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)],vol=$('vol').value*.75,pas=SR*15/$('tempo').value;
-  pending.forEach(i=>I[i].hit());pending.clear();
   for(let n=0;n<out[0].length;n++){
-   if(playing){if(wait<=0){step%=len;for(let i=0;i<7;i++)if(pat[i][step]&&!mute[i])I[i].hit();vus.push([e.playbackTime+n/SR,step]);step++;wait+=pas}wait--}
+   // horloge en doubles croches : grille et instruments maintenus
+   if(playing||held.size||pending.size){
+    if(wait<=0){if(playing)step%=len;const tenus=new Set([...held.values(),...pending]);pending.clear();
+     for(let i=0;i<7;i++)if(!mute[i]&&(tenus.has(i)||(playing&&pat[i][step])))I[i].hit();
+     if(playing){vus.push([e.playbackTime+n/SR,step]);step++}wait+=pas}
+    wait--}
+   else wait=0;
    let l=0,r=0;
    for(const s of I){if(!s.out)continue;const y=s.out(),x=s.pan*2-1;l+=y*(x<0?1:1-x);r+=y*(x>0?1:x+1)}
    [l,r].forEach((v,c)=>{const h=hp[c],y=k*(h[1]+v*vol-h[0]);h[0]=v*vol;h[1]=y;out[c][n]=Math.max(-1,Math.min(1,y))})}};
@@ -106,25 +117,42 @@ function audio(){if(A){A.resume();return}
 
 const grid=$('grid'), cells=[], names=[], mutes=[];
 function add(tag,cls,txt){const e=document.createElement(tag);e.className=cls;e.textContent=txt;grid.append(e);return e}
-add('span','h','');add('span','h','');for(let s=0;s<16;s++)add('span','h',s+1);
-function jouer(i){audio();pending.add(i);names[i].classList.add('hit');setTimeout(()=>names[i].classList.remove('hit'),110)}
+const LONG=[1,2,4,8,12,16], col=s=>3+s+(s>>2); // 4 colonnes par temps + un écart
+add('span','h','Loop');
+// boutons 1 à 6 du patch : chacun couvre les pas qu'il ajoute à la boucle
+const loops=LONG.map((v,n)=>{const b=add('button','lp',n+1);b.style.gridColumn=col(n?LONG[n-1]:0)+' / '+(col(v-1)+1);b.title='Key '+(n+1)+', '+v+' steps';b.onclick=()=>{len=v;draw();save()};return b});
+// appui maintenu : l'instrument se répète en doubles croches, comme dans le patch
+function allume(i){names[i].classList.toggle('hit',[...held.values()].includes(i))}
+function press(id,i){audio();held.set(id,i);pending.add(i);allume(i)}
+function release(id){const i=held.get(id);if(i===undefined)return;held.delete(id);allume(i)}
 function couper(i){mute[i]=!mute[i];mutes[i].setAttribute('aria-pressed',mute[i]);draw()}
+// mutes : glisser le doigt bascule chaque bouton traversé
+const glisse=new Map;
+addEventListener('pointermove',e=>{const g=glisse.get(e.pointerId);if(!g)return;
+ const haut=Math.min(g.y,e.clientY),bas=Math.max(g.y,e.clientY),dessus=new Set;
+ mutes.forEach((m,i)=>{const r=m.getBoundingClientRect();if(e.clientX<r.left-12||e.clientX>r.right+12||r.top>bas||r.bottom<haut)return;
+  if(!g.dans.has(i))couper(i);if(e.clientY>=r.top&&e.clientY<=r.bottom)dessus.add(i)});
+ g.y=e.clientY;g.dans=dessus});
+const fin=e=>{glisse.delete(e.pointerId);release(e.pointerId)};
+addEventListener('pointerup',fin);addEventListener('pointercancel',fin);
+addEventListener('blur',()=>[...held.keys()].forEach(release));
+addEventListener('contextmenu',e=>{if(e.target.closest('.m,.n'))e.preventDefault()});
 for(const i of ORDRE){
- const m=mutes[i]=add('button','','M');m.title='Couper (touche '+MUTE[i]+')';m.setAttribute('aria-pressed','false');m.onclick=()=>couper(i);
- const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Jouer (touche '+LIVE[i]+')';b.onpointerdown=()=>jouer(i);b.onclick=e=>{if(!e.detail)jouer(i)};
+ const m=mutes[i]=add('button','m','M');m.title='Mute (key '+MUTE[i]+')';m.setAttribute('aria-pressed','false');m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
+ const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Play (key '+LIVE[i]+')';b.onpointerdown=e=>press(e.pointerId,i);b.onclick=e=>{if(!e.detail){press('c'+i,i);release('c'+i)}};
  cells[i]=[];
- for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', pas '+(s+1));
+ for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.gridColumn=col(s);c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', step '+(s+1));
   c.onclick=()=>{pat[i][s]^=1;draw();save()}}}
-const loops=LONG.map((v,n)=>{const b=document.createElement('button');b.textContent=v;b.title='Touche '+(n+1);b.onclick=()=>{len=v;draw();save()};$('loops').append(b);return b});
 function draw(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.setAttribute('aria-pressed',!!pat[i][s]);c.classList.toggle('off',s>=len||mute[i])}));
- loops.forEach((b,n)=>b.setAttribute('aria-pressed',LONG[n]==len));$('bpm').textContent=$('tempo').value+' BPM'}
-function lecture(){audio();playing=!playing;step=0;wait=0;vus.length=0;$('play').textContent=playing?'Stop':'Lecture';$('play').setAttribute('aria-pressed',playing)}
+ loops.forEach((b,n)=>{b.setAttribute('aria-pressed',LONG[n]==len);b.classList.toggle('in',LONG[n]<=len)});$('bpm').textContent=$('tempo').value+'_BPM'}
+function lecture(){audio();playing=!playing;step=0;wait=0;vus.length=0;$('play').textContent=playing?'Stop':'Play';$('play').setAttribute('aria-pressed',playing)}
 $('play').onclick=lecture;
 $('clear').onclick=()=>{pat.forEach(r=>r.fill(0));draw();save()};
 $('tempo').oninput=()=>{draw();save()};
 addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
  let n=['&','é','"',"'",'(','§'].indexOf(k);if(n<0)n='123456'.indexOf(k);
- if(k=='p')lecture();else if(n>=0)loops[n].click();else if(LIVE.includes(k))jouer(LIVE.indexOf(k));else if(MUTE.includes(k))couper(MUTE.indexOf(k))});
+ if(k=='p')lecture();else if(n>=0)loops[n].click();else if(LIVE.includes(k))press(k,LIVE.indexOf(k));else if(MUTE.includes(k))couper(MUTE.indexOf(k))});
+addEventListener('keyup',e=>release(e.key.toLowerCase()));
 let vu=-1;
 (function anim(){while(A&&vus.length&&vus[0][0]<=A.currentTime){const s=vus.shift()[1];cells.forEach(r=>{if(vu>=0)r[vu].classList.remove('now');r[s].classList.add('now')});vu=s}
  if(!playing&&vu>=0){cells.forEach(r=>r[vu].classList.remove('now'));vu=-1}requestAnimationFrame(anim)})();
