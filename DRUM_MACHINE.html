@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>DRUM_MACHINE</title>
+<meta name="claude:search" content="Boîte à rythme dans le navigateur, d'après un patch Pure Data : sept percussions synthétisées en direct, grille de 16 pas, boucle réglable, tempo et volume. Outil pédagogique pour le cours de musique.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef1f4;--panel:#fff;--ink:#1b2430;--mute:#5b6773;--line:#c9d1d9;--acc:#0b6e6e;--accInk:#fff;--cell:#dfe3e7;--beat:#cbd4da;color-scheme:light dark;
+--u:min(calc((100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))/840),calc((100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))/360))}
+@media (prefers-color-scheme:dark){:root{--bg:#11161d;--panel:#1a212b;--ink:#e6ebf0;--mute:#9aa7b4;--line:#2b3542;--acc:#5ac8c0;--accInk:#08201e;--cell:#27313e;--beat:#364353}}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font:calc(var(--u)*11)/1.2 system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+main{width:calc(var(--u)*840);height:calc(var(--u)*360);box-sizing:border-box;padding:calc(var(--u)*8);display:flex;flex-direction:column;gap:calc(var(--u)*6)}
+header{display:flex;align-items:center;gap:calc(var(--u)*10);white-space:nowrap}
+h1{font:600 calc(var(--u)*16)/1 Georgia,serif;color:#e0207c;margin:0 auto 0 0}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*3) calc(var(--u)*7);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+input[type=range]{width:calc(var(--u)*90);accent-color:var(--acc)}
+#grid{flex:1;display:grid;grid-template-columns:calc(var(--u)*26) calc(var(--u)*72) repeat(16,1fr);grid-template-rows:auto repeat(7,1fr);gap:calc(var(--u)*3);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*7);padding:calc(var(--u)*6)}
+#grid button{padding:0;min-width:0;min-height:0}
+.c{background:var(--cell)!important}.c.b{background:var(--beat)!important}
+.c[aria-pressed=true]{background:var(--k)!important;border-color:var(--k)}
+.c.off{opacity:.35}
+.c.now{outline:calc(var(--u)*2) solid var(--ink);outline-offset:calc(var(--u)*-1)}
+.n{border-left:calc(var(--u)*5) solid var(--k)!important}
+.n.hit{background:var(--k);color:#000}
+.h{text-align:center;color:var(--mute);font-size:calc(var(--u)*8)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>DRUM_MACHINE</h1>
+<button id="play" aria-pressed="false">Lecture</button>
+<span>Boucle <span id="loops"></span></span>
+<label>Tempo <input id="tempo" type="range" min="40" max="160" value="120"> <span id="bpm"></span></label>
+<label>Volume <input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label>
+<button id="clear">Effacer</button>
+</header>
+<div id="grid"></div>
+</main>
+<script>
+'use strict';
+let SR=44100;
+const mtof=m=>8.17579891564*2**(m/12), noise=()=>Math.random()*2-1;
+// équivalent de vline~ : segments [cible, durée ms, délai ms]
+class V{constructor(){this.v=0;this.q=[];this.i=0;this.t=0;this.left=0;this.inc=0;this.g=0}
+ set(q){this.q=q;this.i=0;this.t=0;this.left=0}
+ next(){const ms=SR/1000;while(this.i<this.q.length&&this.t>=this.q[this.i][2]*ms){const [g,r]=this.q[this.i++];if(r>0){this.left=Math.max(1,Math.round(r*ms));this.inc=(g-this.v)/this.left;this.g=g}else{this.v=g;this.left=0}}
+  if(this.left>0){this.v+=this.inc;if(!--this.left)this.v=this.g}this.t++;return this.v}}
+// équivalent de DIYfilter : biquad, puis division par (6r+1)
+function filtre(type,cut,res){const f=mtof(cut*119+16),w=2*Math.PI*f/SR,Q=10**((33*res-3)/20),al=Math.sin(w)/(2*Q),c=Math.cos(w),a0=1+al;
+ const b=type=='hp'?[(1+c)/2,-(1+c),(1+c)/2]:[al,0,-al];const [b0,b1,b2]=b.map(x=>x/a0),a1=-2*c/a0,a2=(1-al)/a0,g=1/(6*res+1);let x1=0,x2=0,y1=0,y2=0;
+ return x=>{const y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y*g}}
+const osc=()=>{let p=0;return f=>{p=(p+f/SR)%1;return p}}, cos=p=>Math.cos(2*Math.PI*p);
+// Les sept sons de drumsound.pd (chaque son est monophonique, comme dans le patch)
+function instruments(){
+ const kp=new V,ka=new V,ko=osc();
+ const st=new V,sa=new V,sn=new V,so=osc(),sf=filtre('hp',.764,0);
+ const he=new V,hf=filtre('hp',.80315,.464567);
+ const tp=new V,ta=new V,to=osc();
+ const ce=new V,co=osc();
+ const pa=new V,pb=new V,fa1=filtre('bp',.669291,.0944882),fa2=filtre('bp',.669291,.0944882),fb1=filtre('bp',.639843,.209764),fb2=filtre('bp',.639843,.209764);
+ const kick={nom:'Kick',c:'#fc0400',pan:.6,
+  hit(){ka.set([[0,0,0],[1,7.34,0],[.114,53.17,7.34],[0,172.49,60.5]]);kp.set([[.5949,0,0],[.3797,7.87,0],[.2554,31.5,7.87],[.1859,460.6,39.37]])},
+  out(){return cos(ko(mtof(kp.next()*127)))*ka.next()}};
+ const snare={nom:'Snare',c:'#fc8000',pan:.5,
+  hit(){st.set([[1,0,0],[.4557,5.5,0],[.4177,29.32,5.5],[.3211,198.2,34.82]]);sa.set([[0,0,0],[1,1.57,0],[.481,4.09,1.57],[0,34.34,5.66]]);sn.set([[0,0,0],[1,3.83,0],[.4177,37.08,3.83],[0,167.1,40.91]])},
+  out(){const tri=1-4*Math.abs(so(mtof(st.next()*127))-.5),y=(tri*sa.next()*.637+sf(noise()*sn.next())*.363)*.787;return Math.max(-1,Math.min(1,y))}};
+ // un seul générateur pour les deux charlestons : la fermée étouffe l'ouverte
+ const hat=()=>hf(noise())*he.next()*.6;
+ const ch={nom:'HH fermé',c:'#fcfc00',pan:.4,hit(){he.set([[1,0,0],[0,20,0]])},out:hat};
+ const oh={nom:'HH ouvert',c:'#00d404',pan:.4,hit(){he.set([[1,0,0],[.3,70,0],[0,200,70]])},out:null};
+ const tom={nom:'Tom',c:'#00d8fc',pan:.25,
+  hit(){ta.set([[0,0,0],[1,8.97,0],[.1899,31.39,8.97],[0,192.6,40.36]]);tp.set([[.8481,0,0],[.481,1.68,0],[.4557,25.67,1.68],[.4557,130.7,27.35]])},
+  out(){return cos(to(mtof(tp.next()*127)))*ta.next()*.5}};
+ const claves={nom:'Claves',c:'#3060fc',pan:.75,hit(){ce.set([[.3,0,0],[0,40,0]])},out(){return cos(co(2000))*ce.next()}};
+ const clap={nom:'Clap',c:'#a040fc',pan:.3,
+  hit(){pa.set([[0,0,0],[1,1,0],[0,13,1],[1,0,14],[0,10,14],[1,0,24],[0,10,24],[1,0,34],[0,30,34]]);pb.set([[0,0,0],[1,20,0],[0,300,20]])},
+  out(){const a=pa.next(),b=pb.next();return (fa2(fa1(noise()*a*a*a))+fb2(fb1(noise()*b*b*b*b))*.259843)*3}};
+ return [kick,snare,ch,oh,tom,claves,clap]}
+
+const I=instruments(), $=id=>document.getElementById(id);
+const ORDRE=[6,5,4,3,2,1,0], LIVE='azertyu', MUTE='qsdfghj', LONG=[1,2,4,8,12,16];
+let pat=I.map((_,i)=>Array.from({length:16},(_,s)=>i==0&&s%4==0?1:0)), len=16;
+try{const s=JSON.parse(localStorage.getItem('drum_machine'));if(s&&s.pat.length==7){pat=s.pat;len=s.len;$('tempo').value=s.bpm}}catch(e){}
+const save=()=>{try{localStorage.setItem('drum_machine',JSON.stringify({pat,len,bpm:$('tempo').value}))}catch(e){}};
+const mute=I.map(()=>false), pending=new Set, vus=[];
+let A, node, playing=false, step=0, wait=0;
+
+function audio(){if(A){A.resume();return}
+ A=new (window.AudioContext||window.webkitAudioContext)();SR=A.sampleRate;
+ // les filtres dépendent de la fréquence d'échantillonnage : on les recrée
+ I.splice(0,7,...instruments());
+ const hp=[[0,0],[0,0]],k=Math.exp(-2*Math.PI*20/SR);
+ node=A.createScriptProcessor(512,0,2);
+ node.onaudioprocess=e=>{const out=[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)],vol=$('vol').value*.75,pas=SR*15/$('tempo').value;
+  pending.forEach(i=>I[i].hit());pending.clear();
+  for(let n=0;n<out[0].length;n++){
+   if(playing){if(wait<=0){step%=len;for(let i=0;i<7;i++)if(pat[i][step]&&!mute[i])I[i].hit();vus.push([e.playbackTime+n/SR,step]);step++;wait+=pas}wait--}
+   let l=0,r=0;
+   for(const s of I){if(!s.out)continue;const y=s.out(),x=s.pan*2-1;l+=y*(x<0?1:1-x);r+=y*(x>0?1:x+1)}
+   [l,r].forEach((v,c)=>{const h=hp[c],y=k*(h[1]+v*vol-h[0]);h[0]=v*vol;h[1]=y;out[c][n]=Math.max(-1,Math.min(1,y))})}};
+ node.connect(A.destination)}
+
+const grid=$('grid'), cells=[], names=[], mutes=[];
+function add(tag,cls,txt){const e=document.createElement(tag);e.className=cls;e.textContent=txt;grid.append(e);return e}
+add('span','h','');add('span','h','');for(let s=0;s<16;s++)add('span','h',s+1);
+function jouer(i){audio();pending.add(i);names[i].classList.add('hit');setTimeout(()=>names[i].classList.remove('hit'),110)}
+function couper(i){mute[i]=!mute[i];mutes[i].setAttribute('aria-pressed',mute[i]);draw()}
+for(const i of ORDRE){
+ const m=mutes[i]=add('button','','M');m.title='Couper (touche '+MUTE[i]+')';m.setAttribute('aria-pressed','false');m.onclick=()=>couper(i);
+ const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Jouer (touche '+LIVE[i]+')';b.onpointerdown=()=>jouer(i);b.onclick=e=>{if(!e.detail)jouer(i)};
+ cells[i]=[];
+ for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', pas '+(s+1));
+  c.onclick=()=>{pat[i][s]^=1;draw();save()}}}
+const loops=LONG.map((v,n)=>{const b=document.createElement('button');b.textContent=v;b.title='Touche '+(n+1);b.onclick=()=>{len=v;draw();save()};$('loops').append(b);return b});
+function draw(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.setAttribute('aria-pressed',!!pat[i][s]);c.classList.toggle('off',s>=len||mute[i])}));
+ loops.forEach((b,n)=>b.setAttribute('aria-pressed',LONG[n]==len));$('bpm').textContent=$('tempo').value+' BPM'}
+function lecture(){audio();playing=!playing;step=0;wait=0;vus.length=0;$('play').textContent=playing?'Stop':'Lecture';$('play').setAttribute('aria-pressed',playing)}
+$('play').onclick=lecture;
+$('clear').onclick=()=>{pat.forEach(r=>r.fill(0));draw();save()};
+$('tempo').oninput=()=>{draw();save()};
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+ let n=['&','é','"',"'",'(','§'].indexOf(k);if(n<0)n='123456'.indexOf(k);
+ if(k=='p')lecture();else if(n>=0)loops[n].click();else if(LIVE.includes(k))jouer(LIVE.indexOf(k));else if(MUTE.includes(k))couper(MUTE.indexOf(k))});
+let vu=-1;
+(function anim(){while(A&&vus.length&&vus[0][0]<=A.currentTime){const s=vus.shift()[1];cells.forEach(r=>{if(vu>=0)r[vu].classList.remove('now');r[s].classList.add('now')});vu=s}
+ if(!playing&&vu>=0){cells.forEach(r=>r[vu].classList.remove('now'));vu=-1}requestAnimationFrame(anim)})();
+draw();
+</script>
+</body>
+</html>
