@@ -11,13 +11,22 @@
 @media (prefers-color-scheme:dark){:root{--bg:#11161d;--panel:#1a212b;--ink:#e6ebf0;--mute:#9aa7b4;--line:#2b3542;--acc:#5ac8c0;--accInk:#08201e;--cell:#27313e;--beat:#364353}}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font:calc(var(--u)*11)/1.2 system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 main{width:calc(var(--u)*840);height:calc(var(--u)*360);box-sizing:border-box;padding:calc(var(--u)*8);display:flex;flex-direction:column;gap:calc(var(--u)*6)}
-header{display:flex;align-items:center;gap:calc(var(--u)*10);white-space:nowrap}
-h1{font:600 calc(var(--u)*16)/1 Georgia,serif;color:#e0207c;margin:0 auto 0 0}
+header{display:flex;align-items:center;gap:calc(var(--u)*8);white-space:nowrap}
+h1{font:600 calc(var(--u)*13)/1 Georgia,serif;color:#e0207c;margin:0 auto 0 0}
 button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*3) calc(var(--u)*7);cursor:pointer}
 button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
-#play,#clear{font-size:calc(var(--u)*13);padding:calc(var(--u)*6) calc(var(--u)*18)}
-#play{min-width:calc(var(--u)*84)}
-input[type=range]{width:calc(var(--u)*150);accent-color:var(--acc)}
+#play,#clear{font-size:calc(var(--u)*13);padding:calc(var(--u)*6) calc(var(--u)*10)}
+#play{min-width:calc(var(--u)*70)}
+select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*3);width:calc(var(--u)*110)}
+select.wait{outline:calc(var(--u)*2) dashed var(--acc);animation:att .5s steps(2,start) infinite}
+@keyframes att{to{outline-color:transparent}}
+@media (prefers-reduced-motion:reduce){select.wait{animation:none}}
+#dlg{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}#dlg[hidden]{display:none}
+#dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*8);padding:calc(var(--u)*10);width:calc(var(--u)*380);max-width:92vw;box-sizing:border-box;display:flex;flex-direction:column;gap:calc(var(--u)*8);font-size:max(14px,calc(var(--u)*10))}
+#dlg input,#dlg textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*5);-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box}
+#dlg textarea{height:calc(var(--u)*80);min-height:70px;resize:none;word-break:break-all}
+#dlg .dr{display:flex;gap:calc(var(--u)*6);justify-content:flex-end}#pm{color:var(--mute);min-height:1.2em}
+input[type=range]{width:calc(var(--u)*80);accent-color:var(--acc)}
 #grid{flex:1;display:grid;grid-template-columns:calc(var(--u)*26) calc(var(--u)*72) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr);grid-template-rows:auto repeat(7,1fr);gap:calc(var(--u)*3);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*7);padding:calc(var(--u)*6)}
 #grid button{padding:0;min-width:0;min-height:0}
 .c{background:var(--cell)!important}.c.b{background:var(--beat)!important}
@@ -33,6 +42,8 @@ header input{margin:0}
 #grid .lp{text-align:right;padding:calc(var(--u)*2) calc(var(--u)*5);font-weight:600}
 #grid .lp.in{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+:root{--or:#b85a00;--ve:#007a3d;--bl:#0062cc}@media (prefers-color-scheme:dark){:root{--or:#ffab52;--ve:#4fd58a;--bl:#6cb6ff}}
+#saveas,#code,.lb{color:var(--ve)}#saveas,#code{border-color:var(--ve)}.lb{font-weight:600;margin-right:calc(var(--u)*-4)}
 </style>
 </head>
 <body>
@@ -42,6 +53,10 @@ header input{margin:0}
 <button id="play" aria-pressed="false">Play</button>
 <label>Tempo <input id="tempo" type="range" min="40" max="160" value="120"> <span id="bpm"></span></label>
 <label>Vol. <input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label>
+<span class="lb">LOOP</span>
+<select id="pre" aria-label="Presets"></select>
+<button id="saveas">save as</button>
+<button id="code">code</button>
 <button id="clear">Clear</button>
 </header>
 <div id="grid"></div>
@@ -89,11 +104,19 @@ function instruments(){
 
 const I=instruments(), $=id=>document.getElementById(id);
 const ORDRE=[6,5,4,3,2,1,0], LIVE='qsdfghj', MUTE='azertyu';
+const mute=I.map(()=>false);
+let attente=null, pos=0;
 let pat=I.map((_,i)=>Array.from({length:16},(_,s)=>i==0&&s%4==0?1:0)), len=16;
-try{const s=JSON.parse(localStorage.getItem('drum_machine'));if(s&&s.pat.length==7){pat=s.pat;len=s.len;$('tempo').value=s.bpm}}catch(e){}
-const save=()=>{try{localStorage.setItem('drum_machine',JSON.stringify({pat,len,bpm:$('tempo').value}))}catch(e){}};
-const mute=I.map(()=>false), pending=new Set, held=new Map, vus=[];
-let A, node, playing=false, step=0, wait=0;
+// ---------- état complet <-> code DM1- ----------
+const enc=()=>'DM1-'+btoa(JSON.stringify([pat.map(r=>r.join('')),len,mute.map(Number).join(''),+$('tempo').value,+$('vol').value]));
+const dec=c=>{try{c=String(c).trim();if(c.slice(0,4)!='DM1-')return null;const [p,l,m,t,v]=JSON.parse(atob(c.slice(4)));
+ if(!Array.isArray(p)||p.length!=7||!p.every(r=>/^[01]{16}$/.test(r))||![1,2,4,8,12,16].includes(l)||!/^[01]{7}$/.test(m)||!(t>=40&&t<=160)||!(v>=0&&v<=1))return null;
+ return {p,l,m,t,v}}catch(e){return null}};
+const INIT=enc();
+try{const s=JSON.parse(localStorage.getItem('drum_machine'));if(s&&s.pat.length==7){pat=s.pat;len=s.len;$('tempo').value=s.bpm;if(s.vol!==undefined)$('vol').value=s.vol;if(s.mute)s.mute.forEach((v,i)=>mute[i]=!!v)}}catch(e){}
+const save=()=>{try{localStorage.setItem('drum_machine',JSON.stringify({pat,len,mute,bpm:$('tempo').value,vol:$('vol').value}))}catch(e){}};
+const pending=new Set, held=new Map, vus=[];
+let A, node, playing=false, wait=0;
 
 function audio(){if(A){A.resume();return}
  A=new (window.AudioContext||window.webkitAudioContext)();SR=A.sampleRate;
@@ -101,13 +124,17 @@ function audio(){if(A){A.resume();return}
  I.splice(0,7,...instruments());
  const hp=[[0,0],[0,0]],k=Math.exp(-2*Math.PI*20/SR);
  node=A.createScriptProcessor(512,0,2);
- node.onaudioprocess=e=>{const out=[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)],vol=$('vol').value*.75,pas=SR*15/$('tempo').value;
+ node.onaudioprocess=e=>{const out=[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)];let vol=$('vol').value*.75,pas=SR*15/$('tempo').value;
   for(let n=0;n<out[0].length;n++){
    // horloge en doubles croches : grille et instruments maintenus
    if(playing||held.size||pending.size){
-    if(wait<=0){if(playing)step%=len;const tenus=new Set([...held.values(),...pending]);pending.clear();
+    if(wait<=0){let step=0;
+     if(playing){if(pos>=(len==12?12:16))pos=0; // fin de mesure
+      if(pos==0&&attente){appliquer(attente);vol=$('vol').value*.75;pas=SR*15/$('tempo').value}
+      step=pos++%len}
+     const tenus=new Set([...held.values(),...pending]);pending.clear();
      for(let i=0;i<7;i++)if(!mute[i]&&(tenus.has(i)||(playing&&pat[i][step])))I[i].hit();
-     if(playing){vus.push([e.playbackTime+n/SR,step]);step++}wait+=pas}
+     if(playing)vus.push([e.playbackTime+n/SR,step]);wait+=pas}
     wait--}
    else wait=0;
    let l=0,r=0;
@@ -138,18 +165,44 @@ addEventListener('pointerup',fin);addEventListener('pointercancel',fin);
 addEventListener('blur',()=>[...held.keys()].forEach(release));
 addEventListener('contextmenu',e=>{if(e.target.closest('.m,.n'))e.preventDefault()});
 for(const i of ORDRE){
- const m=mutes[i]=add('button','m','M');m.title='Mute (key '+MUTE[i]+')';m.setAttribute('aria-pressed','false');m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
+ const m=mutes[i]=add('button','m','M');m.title='Mute (key '+MUTE[i]+')';m.setAttribute('aria-pressed',mute[i]);m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
  const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Play (key '+LIVE[i]+')';b.onpointerdown=e=>press(e.pointerId,i);b.onclick=e=>{if(!e.detail){press('c'+i,i);release('c'+i)}};
  cells[i]=[];
  for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.gridColumn=col(s);c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', step '+(s+1));
   c.onclick=()=>{pat[i][s]^=1;draw();save()}}}
 function draw(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.setAttribute('aria-pressed',!!pat[i][s]);c.classList.toggle('off',s>=len||mute[i])}));
  loops.forEach((b,n)=>{b.setAttribute('aria-pressed',LONG[n]==len);b.classList.toggle('in',LONG[n]<=len)});$('bpm').textContent=$('tempo').value+'_BPM'}
-function lecture(){audio();playing=!playing;step=0;wait=0;vus.length=0;$('play').textContent=playing?'Stop':'Play';$('play').setAttribute('aria-pressed',playing)}
+function lecture(){audio();playing=!playing;pos=0;if(!playing&&attente)appliquer(attente);wait=0;vus.length=0;$('play').textContent=playing?'Stop':'Play';$('play').setAttribute('aria-pressed',playing)}
 $('play').onclick=lecture;
 $('clear').onclick=()=>{pat.forEach(r=>r.fill(0));draw();save()};
 $('tempo').oninput=()=>{draw();save()};
-addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+$('vol').oninput=save;
+// ---------- PRESETS ----------
+const OFFICIAL=[]; // presets officiels : {n:'nom',c:'DM1-...'} (codes obtenus avec le bouton « code »)
+const pre=$('pre');
+let U=[];try{U=JSON.parse(localStorage.getItem('drummachine.presets')||'[]').filter(p=>p&&typeof p.n=='string'&&dec(p.c))}catch(e){}
+const saveU=()=>{try{localStorage.setItem('drummachine.presets',JSON.stringify(U))}catch(e){}};
+function appliquer(o){attente=null;pre.classList.remove('wait');
+ pat=o.p.map(r=>[...r].map(Number));len=o.l;[...o.m].forEach((v,i)=>{mute[i]=v=='1';mutes[i].setAttribute('aria-pressed',mute[i])});
+ $('tempo').value=o.t;$('vol').value=o.v;draw();save()}
+// en lecture, le preset attend la fin de la mesure
+function charger(o){if(!o)return;if(playing){attente=o;pre.classList.add('wait')}else appliquer(o)}
+const fill=sel=>{pre.innerHTML='';pre.add(new Option('INIT','i'));OFFICIAL.forEach((p,i)=>pre.add(new Option(p.n,'o'+i)));U.forEach((p,i)=>pre.add(new Option(p.n,'u'+i)));pre.value=sel};
+pre.onchange=()=>{const v=pre.value;charger(dec(v=='i'?INIT:(v[0]=='o'?OFFICIAL:U)[+v.slice(1)].c));pre.blur()};
+const dlg=document.createElement('div');dlg.id='dlg';dlg.hidden=true;dlg.innerHTML='<div class="box"><input id="pn" maxlength="24" autocomplete="off" aria-label="Preset name"><textarea id="pt" spellcheck="false" aria-label="Preset code"></textarea><div class="dr"></div><div id="pm"></div></div>';document.body.append(dlg);
+const shut=()=>dlg.hidden=true;
+dlg.onclick=e=>{if(e.target==dlg)shut()};dlg.onkeydown=e=>{if(e.key=='Escape')shut()};
+const copy=async()=>{try{await navigator.clipboard.writeText($('pt').value);$('pm').textContent='copied'}catch(e){$('pt').select();if(document.execCommand('copy'))$('pm').textContent='copied'}};
+function openDlg(m){const r=dlg.querySelector('.dr');r.innerHTML='';$('pm').textContent='';
+ $('pn').style.display=m=='save'?'':'none';$('pt').style.display=m=='code'?'':'none';
+ const b=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.onclick=f;r.append(x)};
+ if(m=='save'){$('pn').value='';b('ok',()=>{const n=$('pn').value.trim();if(!n)return;const m=n.toLocaleLowerCase();if(['INIT',...OFFICIAL.map(p=>p.n),...U.map(p=>p.n)].some(x=>x.toLocaleLowerCase()==m)){$('pm').textContent='name already used';return}U.push({n,c:enc()});saveU();fill('u'+(U.length-1));shut()});b('cancel',shut)}
+ else{$('pt').value=enc();b('copy',copy);b('load',()=>{const o=dec($('pt').value);if(!o){$('pm').textContent='invalid';return}charger(o);shut()});
+  if(pre.value[0]=='u')b('delete',()=>{U.splice(+pre.value.slice(1),1);saveU();fill('i');shut()});b('close',shut)}
+ dlg.hidden=false;(m=='save'?$('pn'):$('pt')).focus()}
+$('saveas').onclick=()=>openDlg('save');$('code').onclick=()=>openDlg('code');
+fill('i');
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('#dlg,select'))return;const k=e.key.toLowerCase();
  let n=['&','é','"',"'",'(','§'].indexOf(k);if(n<0)n='123456'.indexOf(k);
  if(k=='p')lecture();else if(n>=0)loops[n].click();else if(LIVE.includes(k))press(k,LIVE.indexOf(k));else if(MUTE.includes(k))couper(MUTE.indexOf(k))});
 addEventListener('keyup',e=>release(e.key.toLowerCase()));
