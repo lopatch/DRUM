@@ -133,7 +133,7 @@ function audio(){if(A){A.resume();return}
       if(pos==0&&attente){appliquer(attente);vol=$('vol').value*.75;pas=SR*15/$('tempo').value}
       step=pos++%len}
      const tenus=new Set([...held.values(),...pending]);pending.clear();
-     for(let i=0;i<7;i++)if(!mute[i]&&(tenus.has(i)||(playing&&pat[i][step])))I[i].hit();
+     for(let i=0;i<7;i++)if(tenus.has(i)||(playing&&!mute[i]&&pat[i][step]))I[i].hit();
      if(playing)vus.push([e.playbackTime+n/SR,step]);wait+=pas}
     wait--}
    else wait=0;
@@ -165,7 +165,7 @@ addEventListener('pointerup',fin);addEventListener('pointercancel',fin);
 addEventListener('blur',()=>[...held.keys()].forEach(release));
 addEventListener('contextmenu',e=>{if(e.target.closest('.m,.n'))e.preventDefault()});
 for(const i of ORDRE){
- const m=mutes[i]=add('button','m','M');m.title='Mute (key '+MUTE[i]+')';m.setAttribute('aria-pressed',mute[i]);m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
+ const m=mutes[i]=add('button','m','M');m.title='Mute sequence (key '+MUTE[i]+')';m.setAttribute('aria-pressed',mute[i]);m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
  const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Play (key '+LIVE[i]+')';b.onpointerdown=e=>press(e.pointerId,i);b.onclick=e=>{if(!e.detail){press('c'+i,i);release('c'+i)}};
  cells[i]=[];
  for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.gridColumn=col(s);c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', step '+(s+1));
