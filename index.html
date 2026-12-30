@@ -26,7 +26,7 @@ select.wait{outline:calc(var(--u)*2) dashed var(--acc);animation:att .5s steps(2
 #dlg input,#dlg textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:calc(var(--u)*5);-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box}
 #dlg textarea{height:calc(var(--u)*80);min-height:70px;resize:none;word-break:break-all}
 #dlg .dr{display:flex;gap:calc(var(--u)*6);justify-content:flex-end}#pm{color:var(--mute);min-height:1.2em}
-input[type=range]{width:calc(var(--u)*80);accent-color:var(--acc)}
+input[type=range]{flex:none;width:calc(var(--u)*80);accent-color:var(--acc)}
 #grid{flex:1;display:grid;grid-template-columns:calc(var(--u)*26) calc(var(--u)*72) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr) calc(var(--u)*6) repeat(4,1fr);grid-template-rows:auto repeat(7,1fr);gap:calc(var(--u)*3);background:var(--panel);border:1px solid var(--line);border-radius:calc(var(--u)*7);padding:calc(var(--u)*6)}
 #grid button{padding:0;min-width:0;min-height:0}
 .c{background:var(--cell)!important}.c.b{background:var(--beat)!important}
@@ -39,6 +39,7 @@ input[type=range]{width:calc(var(--u)*80);accent-color:var(--acc)}
 .h{grid-column:2;align-self:center;text-align:right;color:var(--mute);padding-right:calc(var(--u)*4)}
 header label{display:flex;align-items:center;gap:calc(var(--u)*5)}
 header input{margin:0}
+#bpm{display:inline-block;flex:none;width:5em;font-variant-numeric:tabular-nums}
 #grid .lp{text-align:right;padding:calc(var(--u)*2) calc(var(--u)*5);font-weight:600}
 #grid .lp.in{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -147,7 +148,7 @@ function add(tag,cls,txt){const e=document.createElement(tag);e.className=cls;e.
 const LONG=[1,2,4,8,12,16], col=s=>3+s+(s>>2); // 4 colonnes par temps + un écart
 add('span','h','Loop');
 // boutons 1 à 6 du patch : chacun couvre les pas qu'il ajoute à la boucle
-const loops=LONG.map((v,n)=>{const b=add('button','lp',n+1);b.style.gridColumn=col(n?LONG[n-1]:0)+' / '+(col(v-1)+1);b.title='Key '+(n+1)+', '+v+' steps';b.onclick=()=>{len=v;draw();save()};return b});
+const loops=LONG.map((v,n)=>{const b=add('button','lp',n+1);b.style.gridColumn=col(n?LONG[n-1]:0)+' / '+(col(v-1)+1);b.setAttribute('aria-label',v+' steps');b.onclick=()=>{len=v;draw();save()};return b});
 // appui maintenu : l'instrument se répète en doubles croches, comme dans le patch
 function allume(i){names[i].classList.toggle('hit',[...held.values()].includes(i))}
 function press(id,i){audio();held.set(id,i);pending.add(i);allume(i)}
@@ -165,8 +166,8 @@ addEventListener('pointerup',fin);addEventListener('pointercancel',fin);
 addEventListener('blur',()=>[...held.keys()].forEach(release));
 addEventListener('contextmenu',e=>{if(e.target.closest('.m,.n'))e.preventDefault()});
 for(const i of ORDRE){
- const m=mutes[i]=add('button','m','M');m.title='Mute sequence (key '+MUTE[i]+')';m.setAttribute('aria-pressed',mute[i]);m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
- const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.title='Play (key '+LIVE[i]+')';b.onpointerdown=e=>press(e.pointerId,i);b.onclick=e=>{if(!e.detail){press('c'+i,i);release('c'+i)}};
+ const m=mutes[i]=add('button','m','M');m.setAttribute('aria-label','Mute '+I[i].nom);m.setAttribute('aria-pressed',mute[i]);m.onpointerdown=e=>{glisse.set(e.pointerId,{y:e.clientY,dans:new Set([i])});couper(i)};m.onclick=e=>{if(!e.detail)couper(i)};
+ const b=names[i]=add('button','n',I[i].nom);b.style.setProperty('--k',I[i].c);b.onpointerdown=e=>press(e.pointerId,i);b.onclick=e=>{if(!e.detail){press('c'+i,i);release('c'+i)}};
  cells[i]=[];
  for(let s=0;s<16;s++){const c=cells[i][s]=add('button','c'+((s>>2)%2?'':' b'),'');c.style.gridColumn=col(s);c.style.setProperty('--k',I[i].c);c.setAttribute('aria-label',b.textContent+', step '+(s+1));
   c.onclick=()=>{pat[i][s]^=1;draw();save()}}}
@@ -203,13 +204,53 @@ function openDlg(m){const r=dlg.querySelector('.dr');r.innerHTML='';$('pm').text
 $('saveas').onclick=()=>openDlg('save');$('code').onclick=()=>openDlg('code');
 fill('i');
 addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('#dlg,select'))return;const k=e.key.toLowerCase();
- let n=['&','é','"',"'",'(','§'].indexOf(k);if(n<0)n='123456'.indexOf(k);
+ let n=['&','é','"',"'",'(','§'].indexOf(k);if(n<0)n='123456'.indexOf(k);if(k=='-')n=5; // 6e touche des claviers AZERTY Windows
  if(k=='p')lecture();else if(n>=0)loops[n].click();else if(LIVE.includes(k))press(k,LIVE.indexOf(k));else if(MUTE.includes(k))couper(MUTE.indexOf(k))});
 addEventListener('keyup',e=>release(e.key.toLowerCase()));
 let vu=-1;
 (function anim(){while(A&&vus.length&&vus[0][0]<=A.currentTime){const s=vus.shift()[1];cells.forEach(r=>{if(vu>=0)r[vu].classList.remove('now');r[s].classList.add('now')});vu=s}
  if(!playing&&vu>=0){cells.forEach(r=>r[vu].classList.remove('now'));vu=-1}requestAnimationFrame(anim)})();
 draw();
+</script>
+<style>
+#aide{width:calc(var(--u)*16);height:calc(var(--u)*16);min-width:22px;min-height:22px;padding:0;border-radius:50%;border:2px solid #008040;background:transparent;color:#008040;font-weight:700;cursor:pointer;position:relative;z-index:9}
+#aide[aria-pressed="true"]{background:#008040;color:#fff;box-shadow:0 0 0 3px rgba(0,128,64,.35)}
+h1{margin-right:0!important}#aide{margin-right:auto;font-size:calc(var(--u)*11);flex:none}
+#bulle{position:fixed;z-index:20;max-width:min(260px,80vw);padding:6px 9px;border-radius:6px;background:#222;color:#fff;font:13px/1.35 system-ui,sans-serif;pointer-events:none}
+#voile{position:fixed;inset:0;z-index:8;cursor:help}
+#bulle[hidden],#voile[hidden]{display:none}
+</style>
+<script>
+// ---------- AIDE : bouton « ? ». Les textes se modifient ci-dessous ----------
+{const q=s=>document.querySelector(s),T=new Map(),add=(el,t)=>{if(el)T.set(el,t)};
+const bloc=k=>E[k]&&E[k].parentElement,btn=k=>q('button[data-k="'+k+'"]'),groupe=el=>el&&el.closest('.g');
+// instruments dans l'ordre du code : Kick, Snare, CH, OH, Tom, Claves, Clap
+const DESC=['Grosse caisse','Caisse claire','Charleston fermée','Charleston ouverte','Tom','Claves','Claquement de mains'];
+DESC.forEach((d,i)=>{add(mutes[i],"Rendre muette la boucle de l’instrument - Touche "+MUTE[i]);
+ add(names[i],d+". Appuyer plus ou moins longtemps pour improviser - Touche "+LIVE[i]);
+ cells[i].forEach(c=>add(c,"Toucher pour placer ou effacer les sons de la boucle."))});
+loops.forEach(x=>add(x,"Longueur de la boucle : 1, 2, 4, 8, 12 ou 16 pas. Touches 1 à 6 du clavier."));
+add($('play'),"Démarrer ou arrêter la boucle. Touche p au clavier.");
+add($('tempo').parentElement,"Vitesse de la boucle.");add($('vol').parentElement,"Volume général.");
+add($('pre'),"Choisir une boucle.");add(q('.lb'),"Choisir une boucle.");
+add($('saveas'),"Enregistrer la boucle.");add($('code'),"Copier ou charger un code, supprimer un enregistrement.");
+add($('clear'),"Effacer la boucle.");
+const b=document.createElement('button'),bulle=document.createElement('div'),voile=document.createElement('div');
+b.id='aide';b.type='button';b.textContent='?';b.setAttribute('aria-label','aide');b.setAttribute('aria-pressed','false');q('h1').after(b);
+bulle.id='bulle';voile.id='voile';bulle.hidden=voile.hidden=true;document.body.append(voile,bulle);
+let actif=false;const tactile=matchMedia('(hover:none)').matches;
+const montre=(el,x,y)=>{while(el&&!T.has(el))el=el.parentElement;
+ if(!el){bulle.hidden=true;return}
+ bulle.textContent=T.get(el);bulle.hidden=false;const w=bulle.offsetWidth,h=bulle.offsetHeight;
+ bulle.style.left=Math.max(4,Math.min(x+12,innerWidth-w-4))+'px';
+ bulle.style.top=(y+18+h>innerHeight?y-h-10:y+18)+'px'};
+b.onclick=()=>{actif=!actif;b.setAttribute('aria-pressed',actif);bulle.hidden=true;voile.hidden=!(actif&&tactile)};
+// tactile : un voile intercepte le toucher, pour afficher l'aide sans déclencher la commande
+voile.onclick=e=>{voile.hidden=true;const el=document.elementFromPoint(e.clientX,e.clientY);voile.hidden=false;montre(el,e.clientX,e.clientY)};
+document.addEventListener('pointermove',e=>{if(actif&&!tactile&&!e.buttons&&$('dlg').hidden)montre(e.target,e.clientX,e.clientY)});
+document.addEventListener('pointerdown',()=>{if(!tactile)bulle.hidden=true},true);
+document.documentElement.addEventListener('pointerleave',()=>bulle.hidden=true);
+addEventListener('scroll',()=>bulle.hidden=true,true)}
 </script>
 </body>
 </html>
